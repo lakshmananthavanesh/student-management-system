@@ -1,0 +1,19 @@
+name: Docker CI
+
+on:
+  push:
+    branches: [master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Backend Image
+        run: docker build -t student-backend ./backend
+
+      - name: Build Frontend Image
+        run: docker build -t student-frontend ./frontend
