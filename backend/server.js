@@ -27,33 +27,37 @@ const pool = new Pool(
           }
 );
 
-// Ensure the table exists once per running instance.
-let tableReady;
-async function ensureStudentsTable() {
-    if (!tableReady) {
-        tableReady = pool.query(`
-            CREATE TABLE IF NOT EXISTS students (
-                id SERIAL PRIMARY KEY,
-                name VARCHAR(100) NOT NULL,
-                age INT NOT NULL
-            )
-        `).catch((error) => {
-            tableReady = undefined;
-            throw error;
-        });
+// The Neon students table is provisioned separately. Do not run CREATE TABLE
+// in Vercel serverless requests: multiple cold starts can race in PostgreSQL.
+// Keep automatic table creation for the single local Docker backend instance.
+if (!process.env.VERCEL) {
+    let tableReady;
+    async function ensureStudentsTable() {
+        if (!tableReady) {
+            tableReady = pool.query(`
+                CREATE TABLE IF NOT EXISTS students (
+                    id SERIAL PRIMARY KEY,
+                    name VARCHAR(100) NOT NULL,
+                    age INT NOT NULL
+                )
+            `).catch((error) => {
+                tableReady = undefined;
+                throw error;
+            });
+        }
+        return tableReady;
     }
-    return tableReady;
-}
 
-app.use(async (req, res, next) => {
-    try {
-        await ensureStudentsTable();
-        next();
-    } catch (error) {
-        console.error("Database initialization failed:", error.message);
-        res.status(500).json({ error: "Database is unavailable" });
-    }
-});
+    app.use(async (req, res, next) => {
+        try {
+            await ensureStudentsTable();
+            next();
+        } catch (error) {
+            console.error("Database initialization failed:", error.message);
+            res.status(500).json({ error: "Database is unavailable" });
+        }
+    });
+}
 
 // Vercel exposes this function below /api; strip that prefix so the same
 // Express routes continue to work locally in Docker.
